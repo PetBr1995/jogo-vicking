@@ -2,8 +2,8 @@ import Phaser from 'phaser';
 
 export class TrainingDummy extends Phaser.GameObjects.Container {
   declare public body: Phaser.Physics.Arcade.Body;
-  public width: number = 40;
-  public height: number = 68;
+  public width: number = 56;
+  public height: number = 112;
   private gfx: Phaser.GameObjects.Graphics;
   private hpText: Phaser.GameObjects.Text;
   public maxHp: number = 100;

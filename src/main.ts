@@ -24,4 +24,9 @@ const config: Phaser.Types.Core.GameConfig = {
 };
 
 // Inicializa a instância do jogo
-new Phaser.Game(config);
+const game = new Phaser.Game(config);
+
+// Só em localhost: permite avançar o jogo quadro a quadro pelo console (window.__game.step)
+if (location.hostname === 'localhost') {
+  (window as unknown as { __game: Phaser.Game }).__game = game;
+}

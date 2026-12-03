@@ -21,13 +21,16 @@ export const JUMP_25D = {
 };
 
 export type AttackType = 'normal' | 'combo' | 'finisher' | 'overhead' | 'spin' | 'slam' | 'plungeImpact';
-export type CharacterMode = 'surtur' | 'thor' | 'base' | 'puppet';
+// Folha de 12 quadros por animação (tools/make-eirik-sprites.mjs): idle, walk, run, jump, attack
+export const EIRIK_FRAMES = 12;
+export const EIRIK_ANIMS = ['idle', 'walk', 'run', 'jump', 'attack'] as const;
+// Os quadros (tools/make-eirik-sprites.mjs, 288x288, pés em y=250) já saem no tamanho final:
+// o jogo os mostra em 1:1, sem esticar a imagem na hora de desenhar.
+export const PLAYER_SCALE = 1;
+export const EIRIK_ORIGIN_Y = 250 / 288;
 
 export class Player extends Phaser.GameObjects.Container {
   public config: CharacterConfig;
-
-  // Modo Ativo: Inicia na Fúria de Surtur
-  public mode: CharacterMode = 'surtur';
 
   // Entradas Virtuais de Toque (Joystick e Botões Mobile/Tablet)
   public virtualInput: VirtualInputState = {
@@ -101,7 +104,6 @@ export class Player extends Phaser.GameObjects.Container {
     dashK: Phaser.Input.Keyboard.Key;
     dashC: Phaser.Input.Keyboard.Key;
     dashShift: Phaser.Input.Keyboard.Key;
-    toggleMode: Phaser.Input.Keyboard.Key;
   };
 
   constructor(scene: Phaser.Scene, x: number, y: number) {
@@ -113,12 +115,13 @@ export class Player extends Phaser.GameObjects.Container {
     this.shadowGfx = scene.add.graphics();
 
     // Sprite do Viking ancorado pelo pé na grade 128x128 (x=64, y=118)
-    this.eirikSprite = scene.add.sprite(0, 0, 'viking_surtur_idle_0');
-    this.eirikSprite.setOrigin(0.5, 118 / 128);
+    this.eirikSprite = scene.add.sprite(0, 0, 'eirik_idle_0');
+    this.eirikSprite.setOrigin(0.5, EIRIK_ORIGIN_Y);
     this.eirikSprite.setDepth(10);
 
     this.add([this.shadowGfx, this.eirikSprite]);
 
+    this.setScale(PLAYER_SCALE); // boneco maior na tela
     scene.add.existing(this);
 
     // Mapeamento de Teclas (WASD + Espaço + J + K/C/Shift + T para alternar modo)
@@ -133,7 +136,6 @@ export class Player extends Phaser.GameObjects.Container {
       dashK: kb.addKey(Phaser.Input.Keyboard.KeyCodes.K),
       dashC: kb.addKey(Phaser.Input.Keyboard.KeyCodes.C),
       dashShift: kb.addKey(Phaser.Input.Keyboard.KeyCodes.SHIFT),
-      toggleMode: kb.addKey(Phaser.Input.Keyboard.KeyCodes.T),
     };
 
     this.renderShadow();
@@ -144,10 +146,7 @@ export class Player extends Phaser.GameObjects.Container {
    * Retorna o prefixo do sprite baseado no modo ativo ('viking_surtur', 'viking_thunder' ou 'viking_base')
    */
   public getSpritePrefix(): string {
-    if (this.mode === 'surtur') return 'viking_surtur';
-    if (this.mode === 'thor') return 'viking_thunder';
-    if (this.mode === 'puppet') return 'viking_puppet';
-    return 'viking_base';
+    return 'eirik';
   }
 
   public updatePlayer(
@@ -155,12 +154,6 @@ export class Player extends Phaser.GameObjects.Container {
     bounds: { minX: number; maxX: number; minY: number; maxY: number },
     dummies: TrainingDummy[] = []
   ) {
-    // Alternância de modo (T ou Botão Modo no Touch)
-    if (Phaser.Input.Keyboard.JustDown(this.keys.toggleMode) || this.virtualInput.toggleModeJustPressed) {
-      this.virtualInput.toggleModeJustPressed = false;
-      this.toggleCharacterMode();
-    }
-
     if (this.attackCooldown > 0) {
       this.attackCooldown -= dt;
     }
@@ -191,65 +184,7 @@ export class Player extends Phaser.GameObjects.Container {
 
     // 6. Atualiza sombra e elevação Z do sprite
     this.renderShadow();
-    this.eirikSprite.y = -this.z;
-  }
-
-  /**
-   * Alterna ciclicamente entre Fúria de Surtur (Fogo), Poder de Thor (Trovão) e Viking Base
-   */
-  public toggleCharacterMode() {
-    if (this.mode === 'surtur') {
-      this.mode = 'thor';
-    } else if (this.mode === 'thor') {
-      this.mode = 'base';
-    } else if (this.mode === 'base') {
-      this.mode = 'puppet'; // experiment: the single drawing animated by code
-    } else {
-      this.mode = 'surtur';
-    }
-    this.stopBreathTween();
-
-    const isSurtur = this.mode === 'surtur';
-    const isThor = this.mode === 'thor';
-    const burstColor = isSurtur ? 0xf97316 : isThor ? 0x38bdf8 : this.mode === 'puppet' ? 0xe879f9 : 0xa3e635;
-
-    // Efeito de descarga elemental na transformação
-    const burst = this.scene.add.graphics();
-    burst.setDepth(this.depth + 1);
-    this.scene.tweens.addCounter({
-      from: 6,
-      to: 55,
-      duration: 220,
-      ease: 'Cubic.easeOut',
-      onUpdate: (tween) => {
-        const r = tween.getValue();
-        const a = Math.max(0, 1 - (r - 6) / 49);
-        burst.clear();
-        burst.lineStyle(3, burstColor, a * 0.95);
-        burst.strokeEllipse(this.x, this.y - 32, r * 1.5, r * 2.2);
-        burst.lineStyle(1.5, 0xffffff, a);
-        burst.strokeEllipse(this.x, this.y - 32, r * 1.0, r * 1.6);
-
-        // Chamas ou raios ao redor
-        if (isThor && r < 40) {
-          burst.lineStyle(2, 0x7dd3fc, a * 0.9);
-          burst.lineBetween(this.x - r, this.y - 32, this.x - r * 1.4, this.y - 45);
-          burst.lineBetween(this.x + r, this.y - 32, this.x + r * 1.4, this.y - 20);
-          burst.lineBetween(this.x, this.y - 32 - r, this.x + 10, this.y - 32 - r * 1.5);
-        } else if (isSurtur && r < 40) {
-          burst.lineStyle(2, 0xfbbf24, a * 0.9);
-          burst.lineBetween(this.x - r, this.y - 32, this.x - r * 1.3, this.y - 25);
-          burst.lineBetween(this.x + r, this.y - 32, this.x + r * 1.3, this.y - 38);
-          burst.lineBetween(this.x, this.y - 32 - r, this.x - 8, this.y - 32 - r * 1.4);
-        }
-      },
-      onComplete: () => {
-        burst.destroy();
-      },
-    });
-
-    this.scene.cameras.main.shake(80, 0.009);
-    this.eirikSprite.setTexture(`${this.getSpritePrefix()}_idle_0`);
+    this.eirikSprite.y = -this.z / PLAYER_SCALE;
   }
 
   /**
@@ -332,21 +267,19 @@ export class Player extends Phaser.GameObjects.Container {
   private spawnDashGhost() {
     const currentTex = this.eirikSprite.texture.key;
     const ghost = this.scene.add.sprite(this.x, this.y - this.z, currentTex);
-    ghost.setOrigin(0.5, 118 / 128);
+    ghost.setOrigin(0.5, EIRIK_ORIGIN_Y);
+    ghost.setScale(PLAYER_SCALE);
     ghost.setFlipX(this.eirikSprite.flipX);
     ghost.setAngle(this.eirikSprite.angle);
     ghost.setAlpha(0.60);
-
-    // Tint: Laranja flamejante para Surtur, Ciano elétrico para Thor, Verde/cinza para Base
-    const ghostColor = this.mode === 'surtur' ? 0xf97316 : this.mode === 'thor' ? 0x38bdf8 : 0xa3e635;
-    ghost.setTint(ghostColor);
+    ghost.setTint(0x38bdf8); // ciano elétrico
     ghost.setDepth(this.depth - 1);
 
     this.scene.tweens.add({
       targets: ghost,
       alpha: 0,
-      scaleX: ghost.flipX ? -1.06 : 1.06,
-      scaleY: 1.06,
+      scaleX: PLAYER_SCALE * 1.06,
+      scaleY: PLAYER_SCALE * 1.06,
       duration: 210,
       ease: 'Quad.easeOut',
       onComplete: () => {
@@ -484,7 +417,7 @@ export class Player extends Phaser.GameObjects.Container {
    * Checa se o machado acertou um alvo no ar durante a descida (Pogo)
    */
   private checkAirSlamDummyHit(dummies: TrainingDummy[]) {
-    const hitBounds = new Phaser.Geom.Rectangle(this.x - 28, this.y - this.z + 10, 56, 50);
+    const hitBounds = new Phaser.Geom.Rectangle(this.x - 28 * 1.8, this.y - this.z + 10, 56 * 1.8, 50 * 1.8);
     for (const dummy of dummies) {
       if (Phaser.Geom.Intersects.RectangleToRectangle(hitBounds, dummy.getHitboxRect())) {
         dummy.takeHit(35, this.facing, true);
@@ -503,11 +436,10 @@ export class Player extends Phaser.GameObjects.Container {
    */
   private onLand() {
     this.isLanding = true;
-    this.landTimer = 0.10; // 100ms
+    this.landTimer = 0.22; // pouso mostra os quadros 8-11 da linha de pulo
     this.stopBreathTween();
     const prefix = this.getSpritePrefix();
-    const landFrame = `${prefix}_jump_5`;
-    this.eirikSprite.setTexture(landFrame);
+    this.eirikSprite.setTexture(`${prefix}_jump_9`);
 
     // Squash & Stretch rápido de impacto
     this.scene.tweens.add({
@@ -564,10 +496,10 @@ export class Player extends Phaser.GameObjects.Container {
     shock.setDepth(this.depth - 1);
     const maxR = 90;
     const dur = 260;
-    const shockColor = this.mode === 'surtur' ? 0xf97316 : this.mode === 'thor' ? 0x38bdf8 : 0xa3e635;
-    const innerColor = this.mode === 'surtur' ? 0xfef08a : this.mode === 'thor' ? 0xe0f2fe : 0xffffff;
-    const isSurtur = this.mode === 'surtur';
-    const isThor = this.mode === 'thor';
+    const shockColor = 0x38bdf8;
+    const innerColor = 0xe0f2fe;
+    const isSurtur = false;
+    const isThor = true;
 
     this.scene.tweens.addCounter({
       from: 10,
@@ -667,7 +599,7 @@ export class Player extends Phaser.GameObjects.Container {
       this.vx *= 0.25; // Foca o mergulho vertical
       this.hitChecked = false;
       this.comboStep = 0;
-      this.eirikSprite.setTexture(`${this.getSpritePrefix()}_attackPlunge_2`);
+      this.eirikSprite.setTexture('eirik_jump_8');
       return;
     }
 
@@ -807,6 +739,13 @@ export class Player extends Phaser.GameObjects.Container {
         break;
     }
 
+    // o boneco ficou maior: o alcance dos golpes cresce junto
+    const K = 1.8;
+    const baseY = this.y - this.z;
+    hitX = this.x + (hitX - this.x) * K;
+    hitY = baseY + (hitY - baseY) * K;
+    hitW *= K;
+    hitH *= K;
     const hitBounds = new Phaser.Geom.Rectangle(hitX - hitW / 2, hitY - hitH / 2, hitW, hitH);
 
     for (const dummy of dummies) {
@@ -871,85 +810,78 @@ export class Player extends Phaser.GameObjects.Container {
   }
 
   /**
-   * Máquina de Estados e Animações dos Sprites
+   * Máquina de Estados e Animações dos Sprites (12 quadros por linha)
    */
   private updateSpriteAnimations(dt: number) {
-    const prefix = this.getSpritePrefix();
+    const sp = this.eirikSprite;
+    const last = EIRIK_FRAMES - 1;
+    const show = (anim: string, i: number) => sp.setTexture(`eirik_${anim}_${Phaser.Math.Clamp(i, 0, last)}`);
 
     // 1. Espelhamento horizontal (flipX ao virar para a esquerda)
-    this.eirikSprite.setFlipX(this.facing < 0);
+    sp.setFlipX(this.facing < 0);
 
-    // 2. Dash: pose ágil inclinada com rastro (arrancada elemental para Surtur/Thor)
+    // 2. Dash: a arrancada usa os quadros de corrida, inclinada
     if (this.isDashing) {
       this.stopBreathTween();
-      const dashTex = this.mode === 'base' ? 'viking_base_run_2' : `${prefix}_dash_2`;
-      this.eirikSprite.setTexture(dashTex);
-      this.eirikSprite.angle = this.facing * 5;
+      const t = Phaser.Math.Clamp(1 - this.dashTimer / 0.18, 0, 0.999);
+      show('run', 3 + Math.floor(t * 6));
+      sp.angle = this.facing * 5;
       return;
     }
 
-    // 3. Mergulho de Ground Slam no ar (usando o quadro de mergulho da linha 3)
+    // 3. Mergulho de Ground Slam no ar (quadro de queda de cabeça)
     if (this.isGroundSlamming) {
       this.stopBreathTween();
-      this.eirikSprite.setTexture(`${prefix}_attackPlunge_3`);
-      this.eirikSprite.angle = this.facing * 3;
+      show('jump', 8);
+      sp.angle = this.facing * 3;
       return;
     }
 
-    // 4. Ataques (Normal, Combo, Finisher, Overhead, Spin, PlungeImpact)
+    // 4. Ataques. A linha de ataque tem dois golpes: quadros 0-5 e 6-11
     if (this.isAttacking) {
       this.stopBreathTween();
-      const progress = Math.max(0, Math.min(1, this.attackTimer / this.attackDuration));
+      const progress = Math.max(0, Math.min(0.999, this.attackTimer / this.attackDuration));
+      sp.angle = 0;
 
       if (this.currentAttackType === 'plungeImpact') {
-        // Impacto no solo: quadros 4 e 5 da linha de salto (explosão de raios e fumaça)
-        const impactFrames = [
-          `${prefix}_attackPlunge_4`,
-          `${prefix}_attackPlunge_5`,
-          `${prefix}_attackPlunge_5`,
-        ];
-        const fIdx = Math.min(2, Math.floor(progress * 3));
-        this.eirikSprite.setTexture(impactFrames[fIdx]);
-        this.eirikSprite.angle = 0;
+        show('jump', 9 + Math.floor(progress * 3)); // explosão de raios no chão
         return;
       }
 
-      let animName = `${prefix}_attack`;
-      if (this.currentAttackType === 'combo') animName = `${prefix}_attackCombo`;
-      else if (this.currentAttackType === 'overhead') animName = `${prefix}_attackOverhead`;
-      else if (this.currentAttackType === 'spin' || this.currentAttackType === 'finisher') {
-        animName = `${prefix}_attackSpin`;
-      }
-
-      const fIdx = Math.min(5, Math.floor(progress * 6));
-      this.eirikSprite.setTexture(`${animName}_${fIdx}`);
-      this.eirikSprite.angle = 0;
+      // 0-5 primeiro golpe, 6-7 golpe de volta, 8-9 machado erguido, 10-11 recuperar
+      let seq: number[] = [0, 1, 2, 3, 4, 5];
+      if (this.currentAttackType === 'combo') seq = [6, 7, 8, 9, 10, 11];
+      else if (this.currentAttackType === 'overhead') seq = [8, 9, 2, 3, 10, 11];
+      else if (this.currentAttackType === 'spin' || this.currentAttackType === 'finisher') seq = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+      show('attack', seq[Math.floor(progress * seq.length)]);
       return;
     }
 
-    // 5. No ar: salto ascendente e descida no ar
+    // 5. No ar: subida (quadros 1-3) e descida (quadros 4-7)
     if (this.z > 0 || this.isAirborne) {
       this.stopBreathTween();
       this.isLanding = false;
-      this.eirikSprite.angle = 0;
+      sp.angle = 0;
       if (this.vz > 0) {
-        this.eirikSprite.setTexture(`${prefix}_jump_1`);
+        const t = Phaser.Math.Clamp(1 - this.vz / JUMP_25D.speed, 0, 0.999);
+        show('jump', 2 + Math.floor(t * 4)); // 2-5: impulso, subida e topo
       } else {
-        this.eirikSprite.setTexture(`${prefix}_jump_2`);
+        const t = Phaser.Math.Clamp(-this.vz / 700, 0, 0.999);
+        show('jump', 6 + Math.floor(t * 3)); // 6-8: queda com a capa para cima
       }
       return;
     }
 
-    // 6. Aterrissagem suave: executada apenas após tocar o chão por 100ms
+    // 6. Aterrissagem: quadros 8-11 da linha de pulo (raios no chão)
     if (this.isLanding) {
       this.stopBreathTween();
-      const landFrame = `${prefix}_jump_5`;
-      this.eirikSprite.setTexture(landFrame);
-      this.eirikSprite.angle = 0;
+      const t = Phaser.Math.Clamp(1 - this.landTimer / 0.22, 0, 0.999);
+      show('jump', 9 + Math.floor(t * 3)); // 9-11: impacto, raios no chão, levantar
+      sp.angle = 0;
       this.landTimer -= dt;
       if (this.landTimer <= 0 || Math.hypot(this.vx, this.vy) > 30) {
         this.isLanding = false;
-        this.eirikSprite.setScale(1.0, 1.0);
+        sp.setScale(1.0, 1.0);
       }
       return;
     }
@@ -962,64 +894,32 @@ export class Player extends Phaser.GameObjects.Container {
       this.idleTimer = 0;
       this.idleFrameIndex = 0;
 
-      // Inclinação sutil e orgânica ao avançar (1.5 graus no sentido da caminhada)
-      const targetAngle = this.facing * 1.5;
-      this.eirikSprite.angle = Phaser.Math.Linear(this.eirikSprite.angle, targetAngle, 0.2);
+      // Inclinação sutil ao avançar
+      sp.angle = Phaser.Math.Linear(sp.angle, this.facing * 1.5, 0.2);
 
       const isRunning = speed >= MOVE_25D.walkSpeed * 0.85;
-      const walkCycle = isRunning
-        ? [
-            `${prefix}_run_0`,
-            `${prefix}_run_1`,
-            `${prefix}_run_2`,
-            `${prefix}_run_3`,
-            `${prefix}_run_4`,
-            `${prefix}_run_5`,
-          ]
-        : [
-            `${prefix}_walk_0`,
-            `${prefix}_walk_1`,
-            `${prefix}_walk_2`,
-            `${prefix}_walk_3`,
-            `${prefix}_walk_4`,
-            `${prefix}_walk_5`,
-          ];
-
-      const frameDuration = isRunning ? 0.08 : 0.11;
+      const frameDuration = isRunning ? 0.05 : 0.065;
       this.walkTimer += dt;
       if (this.walkTimer >= frameDuration) {
         this.walkTimer = 0;
-        this.walkFrameIndex = (this.walkFrameIndex + 1) % walkCycle.length;
+        this.walkFrameIndex = (this.walkFrameIndex + 1) % EIRIK_FRAMES;
       }
-
-      this.eirikSprite.setTexture(walkCycle[this.walkFrameIndex]);
+      show(isRunning ? 'run' : 'walk', this.walkFrameIndex);
       return;
     }
 
-    // 8. Idle (Parado - 6 frames a ~6 FPS rigorosamente fiéis e ancorados nos pés)
+    // 8. Idle (parado: 12 quadros)
     this.walkTimer = 0;
     this.walkFrameIndex = 0;
     this.stopBreathTween();
+    sp.angle = Phaser.Math.Linear(sp.angle, 0, 0.2);
 
-    // Retorna o ângulo para a posição ereta suavemente
-    this.eirikSprite.angle = Phaser.Math.Linear(this.eirikSprite.angle, 0, 0.2);
-
-    const idleCycle = [
-      `${prefix}_idle_0`,
-      `${prefix}_idle_1`,
-      `${prefix}_idle_2`,
-      `${prefix}_idle_3`,
-      `${prefix}_idle_4`,
-      `${prefix}_idle_5`,
-    ];
-    const idleFrameDuration = 0.16; // 6 FPS
     this.idleTimer += dt;
-    if (this.idleTimer >= idleFrameDuration) {
+    if (this.idleTimer >= 0.09) {
       this.idleTimer = 0;
-      this.idleFrameIndex = (this.idleFrameIndex + 1) % idleCycle.length;
+      this.idleFrameIndex = (this.idleFrameIndex + 1) % EIRIK_FRAMES;
     }
-
-    this.eirikSprite.setTexture(idleCycle[this.idleFrameIndex]);
+    show('idle', this.idleFrameIndex);
   }
 
   /**
@@ -1055,6 +955,6 @@ export class Player extends Phaser.GameObjects.Container {
     const shadowAlpha = 0.45 * (1 - jumpProgress * 0.55);
 
     this.shadowGfx.fillStyle(0x000000, shadowAlpha);
-    this.shadowGfx.fillEllipse(0, 0, 36 * shadowScale, 14 * shadowScale);
+    this.shadowGfx.fillEllipse(0, 0, 76 * shadowScale, 26 * shadowScale);
   }
 }
