@@ -21,13 +21,13 @@ export const JUMP_25D = {
 };
 
 export type AttackType = 'normal' | 'combo' | 'finisher' | 'overhead' | 'spin' | 'slam' | 'plungeImpact';
-export type CharacterMode = 'surtur' | 'thor' | 'base' | 'puppet';
+export type CharacterMode = 'render3d' | 'puppet' | 'surtur' | 'thor' | 'base';
 
 export class Player extends Phaser.GameObjects.Container {
   public config: CharacterConfig;
 
-  // Modo Ativo: Inicia na Fúria de Surtur
-  public mode: CharacterMode = 'surtur';
+  // Modo Ativo: Inicia no Render 3D gerado pelo Higgsfield
+  public mode: CharacterMode = 'render3d';
 
   // Entradas Virtuais de Toque (Joystick e Botões Mobile/Tablet)
   public virtualInput: VirtualInputState = {
@@ -141,12 +141,13 @@ export class Player extends Phaser.GameObjects.Container {
   }
 
   /**
-   * Retorna o prefixo do sprite baseado no modo ativo ('viking_surtur', 'viking_thunder' ou 'viking_base')
+   * Retorna o prefixo do sprite baseado no modo ativo
    */
   public getSpritePrefix(): string {
+    if (this.mode === 'render3d') return 'viking_render3d';
+    if (this.mode === 'puppet') return 'viking_puppet';
     if (this.mode === 'surtur') return 'viking_surtur';
     if (this.mode === 'thor') return 'viking_thunder';
-    if (this.mode === 'puppet') return 'viking_puppet';
     return 'viking_base';
   }
 
@@ -198,20 +199,22 @@ export class Player extends Phaser.GameObjects.Container {
    * Alterna ciclicamente entre Fúria de Surtur (Fogo), Poder de Thor (Trovão) e Viking Base
    */
   public toggleCharacterMode() {
-    if (this.mode === 'surtur') {
-      this.mode = 'thor';
+    if (this.mode === 'render3d') {
+      this.mode = 'puppet'; // desenho 2D original
+    } else if (this.mode === 'puppet') {
+      this.mode = 'surtur'; // Fúria de Fogo
+    } else if (this.mode === 'surtur') {
+      this.mode = 'thor';   // Poder do Trovão
     } else if (this.mode === 'thor') {
-      this.mode = 'base';
-    } else if (this.mode === 'base') {
-      this.mode = 'puppet'; // experiment: the single drawing animated by code
+      this.mode = 'base';   // Viking Base
     } else {
-      this.mode = 'surtur';
+      this.mode = 'render3d'; // Render 3D Higgsfield
     }
     this.stopBreathTween();
 
     const isSurtur = this.mode === 'surtur';
     const isThor = this.mode === 'thor';
-    const burstColor = isSurtur ? 0xf97316 : isThor ? 0x38bdf8 : this.mode === 'puppet' ? 0xe879f9 : 0xa3e635;
+    const burstColor = this.mode === 'render3d' ? 0x60a5fa : this.mode === 'puppet' ? 0xe879f9 : isSurtur ? 0xf97316 : isThor ? 0x38bdf8 : 0xa3e635;
 
     // Efeito de descarga elemental na transformação
     const burst = this.scene.add.graphics();

@@ -68,7 +68,7 @@ export class SandboxScene extends Phaser.Scene {
       this.load.image(`viking_surtur_attackSpin_${i}`, `/sprites/viking_surtur_attackSpin_${i}.png?v=${V}`);
       this.load.image(`viking_surtur_attackPlunge_${i}`, `/sprites/viking_surtur_attackPlunge_${i}.png?v=${V}`);
     }
-    // Boneco (experimento): o desenho único animado por código (tools/make-puppet-sprites.mjs)
+    // Boneco (experimento): o desenho único animado por código e o modelo renderizado em 3D
     const puppetAnims: Record<string, number> = {
       idle: 6, walk: 6, run: 6, dash: 6, jump: 6, attack: 6, attackCombo: 6,
       attackOverhead: 6, attackSpin: 6, attackPlunge: 6, fall: 4, hurt: 2,
@@ -76,6 +76,7 @@ export class SandboxScene extends Phaser.Scene {
     for (const [anim, n] of Object.entries(puppetAnims)) {
       for (let i = 0; i < n; i++) {
         this.load.image(`viking_puppet_${anim}_${i}`, `/sprites/viking_puppet_${anim}_${i}.png?v=${V}`);
+        this.load.image(`viking_render3d_${anim}_${i}`, `/sprites/viking_render3d_${anim}_${i}.png?v=${V}`);
       }
     }
     for (let i = 0; i < 4; i++) {
@@ -125,15 +126,19 @@ export class SandboxScene extends Phaser.Scene {
 
     const isSurtur = this.player.mode === 'surtur';
     const isThor = this.player.mode === 'thor';
-    const modeTag = isSurtur
+    const isRender3d = this.player.mode === 'render3d';
+    const isPuppet = this.player.mode === 'puppet';
+    const modeTag = isRender3d
+      ? '<span style="color:#60a5fa; font-weight:bold;">🧊 RENDER 3D (Higgsfield)</span>'
+      : isPuppet
+      ? '<span style="color:#e879f9; font-weight:bold;">🎨 BONECO 2D (Desenho Original)</span>'
+      : isSurtur
       ? '<span style="color:#f97316; font-weight:bold;">🔥 FÚRIA DE SURTUR</span>'
       : isThor
       ? '<span style="color:#38bdf8; font-weight:bold;">⚡ PODER DE THOR</span>'
-      : this.player.mode === 'puppet'
-      ? '<span style="color:#e879f9; font-weight:bold;">🎭 BONECO (desenho único animado)</span>'
       : '<span style="color:#a3e635; font-weight:bold;">⚔️ VIKING BASE</span>';
 
-    const modeName = isSurtur ? 'Surtur' : isThor ? 'Thor' : this.player.mode === 'puppet' ? 'Boneco' : 'Base';
+    const modeName = isRender3d ? 'Render 3D' : isPuppet ? 'Boneco 2D' : isSurtur ? 'Surtur' : isThor ? 'Thor' : 'Base';
     let animState = `${modeName} Idle (${this.player.idleFrameIndex + 1}/6)`;
     if (this.player.isDashing) {
       animState = isSurtur ? '🔥 Dash Flamejante (Arrancada de Fogo)' : isThor ? '⚡ Dash de Relâmpago (Arco Elétrico)' : '💨 Dash Tático (Rastro Ativo)';
